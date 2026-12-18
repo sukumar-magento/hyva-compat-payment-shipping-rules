@@ -1,0 +1,95 @@
+<?php
+/**
+ * Copyright © Mage2Expert. All rights reserved.
+ *
+ * Hyvä's cart shipping estimate lists every returned rate as selectable, including rates that are not
+ * available (available: false, error_message). Luma shows those as a message without a radio button, which
+ * is how the base module's "Show With Message" display mode presents restricted shipping methods.
+ * This keeps unavailable rates out of Hyvä's radio list and shows their messages below the estimate.
+ */
+declare(strict_types=1);
+
+use Hyva\Theme\ViewModel\HyvaCsp;
+use Magento\Framework\Escaper;
+
+/** @var Escaper $escaper */
+/** @var HyvaCsp $hyvaCsp */
+?>
+<script>
+    (() => {
+        'use strict';
+
+        const EVENT = 'm2e-psr-unavailable-rates';
+        window.m2ePsrUnavailableRates = [];
+
+        const publish = (rates) => {
+            window.m2ePsrUnavailableRates = rates;
+            window.dispatchEvent(new CustomEvent(EVENT, {detail: {rates}}));
+        };
+
+        const original = window.initShippingEstimation;
+        if (typeof original !== 'function') {
+            return;
+        }
+
+        const isAvailable = (rate) => !(rate && rate.available === false);
+
+        window.initShippingEstimation = function () {
+            const component = original.apply(this, arguments);
+            const originalInit = component.init;
+            const originalCarriers = component.getEstimatedShippingRateCarriers;
+            const originalRates = component.getRatesForCarrier;
+
+            component.getEstimatedShippingRateCarriers = function () {
+                return Array.from(new Set(
+                    (this.availableShippingMethods || []).filter(isAvailable).map((rate) => rate.carrier_title)
+                ));
+            };
+            component.getRatesForCarrier = function (carrierTitle) {
+                const rates = originalRates ? originalRates.call(this, carrierTitle) : [];
+                return rates.filter(isAvailable);
+            };
+            component.init = function () {
+                this.$watch('availableShippingMethods', (rates) => {
+                    publish((Array.isArray(rates) ? rates : []).filter((rate) => !isAvailable(rate)).map((rate) => ({
+                        carrier: rate.carrier_title || '',
+                        message: rate.error_message || ''
+                    })).filter((rate) => rate.message));
+                });
+                return originalInit ? originalInit.apply(this, arguments) : undefined;
+            };
+            if (!originalCarriers) {
+                delete component.getEstimatedShippingRateCarriers;
+            }
+
+            return component;
+        };
+
+        window.initM2ePsrEstimateMessages = () => ({
+            rates: [],
+            start() {
+                this.rates = window.m2ePsrUnavailableRates || [];
+            },
+            receive(event) {
+                this.rates = (event.detail && event.detail.rates) || [];
+            },
+            hasRates() {
+                return this.rates.length > 0;
+            }
+        });
+    })();
+</script>
+<?php $hyvaCsp->registerInlineScript() ?>
+<div x-data="initM2ePsrEstimateMessages" x-init="start" @m2e-psr-unavailable-rates.window="receive"
+     class="m2e-psr-estimate-messages">
+    <template x-if="hasRates">
+        <ul class="mt-3 space-y-2" aria-live="polite">
+            <template x-for="(rate, index) in rates" :key="index">
+                <li class="px-3 py-2 rounded-md border border-amber-400 bg-amber-50 text-sm text-gray-700">
+                    <strong class="block font-medium" x-text="rate.carrier"></strong>
+                    <span x-text="rate.message"></span>
+                </li>
+            </template>
+        </ul>
+    </template>
+</div>

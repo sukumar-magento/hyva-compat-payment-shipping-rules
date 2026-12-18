@@ -1,0 +1,17 @@
+<?xml version="1.0"?>
+<!--
+/**
+ * Copyright © Mage2Expert. All rights reserved.
+ */
+-->
+<page xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance"
+      xsi:noNamespaceSchemaLocation="urn:magento:framework:View/Layout/etc/page_configuration.xsd">
+    <body>
+        <!-- Rendered by Hyvä's php-cart/shipping.phtml via getChildHtml(), after the estimate component -->
+        <referenceBlock name="checkout.cart.shipping">
+            <block name="m2e.psr.hyva.estimate.messages"
+                   template="Mage2Expert_HyvaCompatPaymentShippingRules::cart/estimate-messages.phtml"
+                   ifconfig="mage2expert_psr/general/active"/>
+        </referenceBlock>
+    </body>
+</page>
